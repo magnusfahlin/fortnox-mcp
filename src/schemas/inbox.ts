@@ -66,7 +66,7 @@ export const UploadInboxFileSchema = z.object({
     .min(1)
     .max(100)
     .optional()
-    .describe("Inbox folder Id to upload into. Omit to upload to the Inbox root."),
+    .describe("Inbox folder Id to upload into (e.g. the Id of 'Verifikationer' from fortnox_list_inbox_files). Works with both file_path and content_base64. Omit to upload to the Inbox root."),
   response_format: z.nativeEnum(ResponseFormat)
     .default(ResponseFormat.MARKDOWN)
     .describe("Output format: 'markdown' or 'json'")

@@ -11,10 +11,12 @@ import { registerInboxTools } from "../src/tools/inbox.js";
 
 type Handler = (params: Record<string, unknown>) => Promise<any>;
 
-// Capture tool handlers without starting a real MCP server
+// Capture tool configs and handlers without starting a real MCP server
 const handlers = new Map<string, Handler>();
+const configs = new Map<string, any>();
 registerInboxTools({
-  registerTool: (name: string, _config: unknown, handler: Handler) => {
+  registerTool: (name: string, config: unknown, handler: Handler) => {
+    configs.set(name, config);
     handlers.set(name, handler);
   }
 } as any);
@@ -72,6 +74,30 @@ describe("Inbox upload and voucher connection tools", () => {
   });
 
   describe("fortnox_upload_inbox_file", () => {
+    it("advertises file_path and optional content_base64", () => {
+      const config = configs.get("fortnox_upload_inbox_file");
+      const shape = config.inputSchema.shape;
+      for (const key of ["file_path", "content_base64", "filename", "folder_id"]) {
+        assert.ok(shape[key], `${key} missing from inputSchema`);
+        assert.ok(shape[key].isOptional(), `${key} should be optional`);
+      }
+      assert.match(config.description, /file_path/);
+      assert.match(config.description, /exactly one/);
+    });
+
+    it("uploads a local file into folder_id", async () => {
+      const result = await upload({
+        file_path: "Kvitto åäö.pdf",
+        folder_id: "folder-verifikationer",
+        response_format: "json"
+      });
+
+      assert.equal(result.isError, undefined);
+      assert.deepEqual(requests[0].params, { folderId: "folder-verifikationer" });
+      assert.equal(typeof result.structuredContent.size_bytes, "number");
+      assert.match(result.structuredContent.sha256, /^[0-9a-f]{64}$/);
+    });
+
     it("rejects both content_base64 and file_path", async () => {
       const result = await upload({
         filename: "x.pdf",

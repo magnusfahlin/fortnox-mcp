@@ -374,12 +374,15 @@ Args:
   - filename (string): Filename to store, including extension. Required with
     content_base64; defaults to the file's basename with file_path.
   - content_type (string): MIME type (e.g. 'application/pdf'). Defaults to application/octet-stream.
-  - folder_id (string): Inbox folder Id to upload into. Omit to upload to the Inbox root.
+  - folder_id (string): Inbox folder Id to upload into, with either file_path or
+    content_base64 (e.g. the 'Verifikationer' folder Id from
+    fortnox_list_inbox_files). Omit to upload to the Inbox root.
   - response_format ('markdown' | 'json'): Output format
 
 Returns:
-  The uploaded file's Id, name, size and SHA-256 of the uploaded bytes. Use
-  the Id with fortnox_connect_file_to_voucher to attach it to a voucher.`,
+  The uploaded file's Id, name, size_bytes and sha256 (SHA-256 hex of the
+  uploaded bytes, for verifying the file). Use the Id with
+  fortnox_connect_file_to_voucher to attach it to a voucher.`,
       inputSchema: UploadInboxFileSchema,
       annotations: {
         readOnlyHint: false,
