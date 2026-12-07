@@ -89,6 +89,11 @@ export const ConnectFileToVoucherSchema = z.object({
     .int()
     .min(1)
     .describe("Voucher number within the series (required)"),
+  financial_year: z.number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Fortnox financial year ID (1, 2, 3...) the voucher belongs to. NOT calendar year. Use fortnox_list_financial_years to find the correct ID. Omit to use the most recent financial year."),
   response_format: z.nativeEnum(ResponseFormat)
     .default(ResponseFormat.MARKDOWN)
     .describe("Output format: 'markdown' or 'json'")
@@ -104,7 +109,12 @@ export const ListVoucherFileConnectionsSchema = PaginationSchema.extend({
     .min(1)
     .max(100)
     .optional()
-    .describe("File Id to look up (e.g. an Inbox file Id from fortnox_list_inbox_files). Omit to list all voucher file connections (paginated with limit/page).")
+    .describe("File Id to look up (e.g. an Inbox file Id from fortnox_list_inbox_files). Omit to list all voucher file connections (paginated with limit/page)."),
+  financial_year: z.number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Fortnox financial year ID (1, 2, 3...). NOT calendar year. Use fortnox_list_financial_years to find the correct ID. Omit to let Fortnox use the most recent financial year.")
 }).strict();
 
 export type ListVoucherFileConnectionsInput = z.infer<typeof ListVoucherFileConnectionsSchema>;

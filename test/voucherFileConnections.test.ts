@@ -15,6 +15,7 @@ registerInboxTools({
   }
 } as any);
 const listConnections = handlers.get("fortnox_list_voucher_file_connections")!;
+const connectFile = handlers.get("fortnox_connect_file_to_voucher")!;
 
 // Stub HTTP: every request is answered by `respond`, nothing reaches Fortnox
 let requests: InternalAxiosRequestConfig[] = [];
@@ -139,5 +140,64 @@ describe("fortnox_list_voucher_file_connections", () => {
     await listConnections({ file_id: "a/b?c", response_format: "json" });
 
     assert.match(requests[0].url!, /\/3\/voucherfileconnections\/a%2Fb%3Fc$/);
+  });
+
+  it("sends financial_year as the financialyear query parameter", async () => {
+    respond = () => ({ status: 200, data: { VoucherFileConnection: connection } });
+
+    await listConnections({ file_id: "abc-123", financial_year: 8, response_format: "json" });
+    await listConnections({ limit: 2, page: 1, financial_year: 8, response_format: "json" });
+
+    assert.deepEqual(requests[0].params, { financialyear: 8 });
+    assert.deepEqual(requests[1].params, { limit: 2, page: 1, financialyear: 8 });
+  });
+
+  it("omits financialyear when financial_year is not given", async () => {
+    respond = () => ({ status: 200, data: { VoucherFileConnection: connection } });
+
+    await listConnections({ file_id: "abc-123", response_format: "json" });
+
+    assert.deepEqual(requests[0].params ?? {}, {});
+  });
+});
+
+describe("fortnox_connect_file_to_voucher", () => {
+  before(() => {
+    axios.defaults.adapter = stubAdapter;
+  });
+
+  after(() => {
+    axios.defaults.adapter = originalAdapter;
+  });
+
+  beforeEach(() => {
+    requests = [];
+    respond = () => ({ status: 200, data: { VoucherFileConnection: { ...connection, VoucherYear: 8 } } });
+  });
+
+  it("posts to the financial year given by financial_year", async () => {
+    const result = await connectFile({
+      file_id: "abc-123",
+      voucher_series: "A",
+      voucher_number: 128,
+      financial_year: 8,
+      response_format: "json"
+    });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, "post");
+    assert.match(requests[0].url!, /\/3\/voucherfileconnections$/);
+    assert.deepEqual(requests[0].params, { financialyear: 8 });
+    assert.deepEqual(JSON.parse(requests[0].data), {
+      VoucherFileConnection: { FileId: "abc-123", VoucherSeries: "A", VoucherNumber: "128" }
+    });
+    assert.equal(result.structuredContent.voucher_year, 8);
+  });
+
+  it("sends no financialyear and no VoucherYear when financial_year is omitted", async () => {
+    await connectFile({ file_id: "abc-123", voucher_series: "A", voucher_number: 128, response_format: "json" });
+
+    assert.deepEqual(requests[0].params ?? {}, {});
+    assert.equal(JSON.parse(requests[0].data).VoucherFileConnection.VoucherYear, undefined);
   });
 });

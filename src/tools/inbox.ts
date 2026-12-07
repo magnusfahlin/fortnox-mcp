@@ -493,12 +493,18 @@ Args:
   - file_id (string): File Id to attach (required)
   - voucher_series (string): Voucher series (e.g. 'A') (required)
   - voucher_number (number): Voucher number within the series (required)
+  - financial_year (number): Fortnox financial year ID (1, 2, 3...) the voucher
+    belongs to. NOT calendar year; use fortnox_list_financial_years to find it.
+    Without it Fortnox looks the voucher up in the most recent financial year,
+    so set it whenever the company has more than one financial year (otherwise
+    a voucher in an earlier year gives "Resource not found").
   - response_format ('markdown' | 'json'): Output format
 
 Returns:
   Confirmation of the file-voucher connection, including the voucher year
-  (financial year ID) Fortnox chose. The year cannot be specified: Fortnox
-  treats VoucherYear as read-only.`,
+  (financial year ID). The year is chosen with financial_year (sent as the
+  financialyear query parameter), not in the request body: Fortnox treats
+  VoucherYear as read-only.`,
       inputSchema: ConnectFileToVoucherSchema,
       annotations: {
         readOnlyHint: false,
@@ -519,7 +525,8 @@ Returns:
         const response = await fortnoxRequest<VoucherFileConnectionResponse>(
           "/3/voucherfileconnections",
           "POST",
-          { VoucherFileConnection: connectionData }
+          { VoucherFileConnection: connectionData },
+          { financialyear: params.financial_year }
         );
         const connection = response.VoucherFileConnection;
 
@@ -565,6 +572,10 @@ Args:
     Omit to list all voucher file connections.
   - limit (number): Max results per page when listing (1-100, default 20)
   - page (number): Page number when listing (default 1)
+  - financial_year (number): Fortnox financial year ID (1, 2, 3...), NOT
+    calendar year; use fortnox_list_financial_years to find it. Limits the
+    lookup/listing to that year. Set it when the company has more than one
+    financial year; without it Fortnox uses the most recent one.
   - response_format ('markdown' | 'json'): Output format
 
 Returns:
@@ -591,7 +602,10 @@ Returns:
           let connections: FortnoxVoucherFileConnection[];
           try {
             const response = await fortnoxRequest<VoucherFileConnectionResponse>(
-              `/3/voucherfileconnections/${encodeURIComponent(params.file_id)}`
+              `/3/voucherfileconnections/${encodeURIComponent(params.file_id)}`,
+              "GET",
+              undefined,
+              { financialyear: params.financial_year }
             );
             connections = [response.VoucherFileConnection];
           } catch (error) {
@@ -616,7 +630,7 @@ Returns:
           "/3/voucherfileconnections",
           "GET",
           undefined,
-          { limit: params.limit, page: params.page }
+          { limit: params.limit, page: params.page, financialyear: params.financial_year }
         );
         const rows = (response.VoucherFileConnections || []).map(formatConnection);
         const total = response.MetaInformation?.["@TotalResources"] ?? rows.length;
