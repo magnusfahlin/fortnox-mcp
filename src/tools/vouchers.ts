@@ -33,6 +33,14 @@ interface FortnoxVoucherRow {
   Description?: string;
   CostCenter?: string;
   Project?: string;
+  // true when the row was struck out by "Ändra" in Fortnox. Struck rows are
+  // history only and must never be summed.
+  Removed?: boolean;
+}
+
+/** Number of struck rows on a voucher. */
+function removedRowCount(voucher: { VoucherRows?: FortnoxVoucherRow[] }): number {
+  return (voucher.VoucherRows || []).filter((row) => row.Removed).length;
 }
 
 interface FortnoxVoucher {
@@ -186,7 +194,12 @@ Args:
   - response_format ('markdown' | 'json'): Output format
 
 Returns:
-  Complete voucher details including all debit/credit rows.`,
+  Complete voucher details including all debit/credit rows. Rows struck out
+  by "Ändra" in Fortnox are kept but flagged (removed: true, STRUCK in
+  markdown) and left out of the totals; removed_rows tells how many.
+
+Do not sum rows from several vouchers to get an account balance; use
+fortnox_get_account with financial_year instead.`,
       inputSchema: GetVoucherSchema,
       annotations: {
         readOnlyHint: true,
@@ -213,7 +226,9 @@ Returns:
           year: voucher.Year,
           description: voucher.Description,
           transaction_date: voucher.TransactionDate,
+          removed_rows: removedRowCount(voucher),
           rows: (voucher.VoucherRows || []).map((row) => ({
+            removed: row.Removed === true,
             account_number: row.Account,
             debit: row.Debit || 0,
             credit: row.Credit || 0,
@@ -236,22 +251,33 @@ Returns:
             "",
             "## Accounting Rows",
             "",
-            "| Account | Description | Debit | Credit |",
-            "|---------|-------------|-------|--------|"
+            "| Account | Description | Debit | Credit | Status |",
+            "|---------|-------------|-------|--------|--------|"
           ];
 
           let totalDebit = 0;
           let totalCredit = 0;
 
           for (const row of voucher.VoucherRows || []) {
+            if (row.Removed) {
+              lines.push(
+                `| ~~${row.Account}~~ | ~~${row.Description || "-"}~~ | ~~${formatMoney(row.Debit || 0)}~~ | ~~${formatMoney(row.Credit || 0)}~~ | STRUCK |`
+              );
+              continue;
+            }
             totalDebit += row.Debit || 0;
             totalCredit += row.Credit || 0;
             lines.push(
-              `| ${row.Account} | ${row.Description || "-"} | ${formatMoney(row.Debit || 0)} | ${formatMoney(row.Credit || 0)} |`
+              `| ${row.Account} | ${row.Description || "-"} | ${formatMoney(row.Debit || 0)} | ${formatMoney(row.Credit || 0)} | |`
             );
           }
 
-          lines.push(`| **Total** | | **${formatMoney(totalDebit)}** | **${formatMoney(totalCredit)}** |`);
+          lines.push(`| **Total** | | **${formatMoney(totalDebit)}** | **${formatMoney(totalCredit)}** | |`);
+
+          const struck = removedRowCount(voucher);
+          if (struck > 0) {
+            lines.push("", `*${struck} row(s) marked STRUCK were removed with "Ändra" in Fortnox. They are history only and are not included in the totals.*`);
+          }
 
           textContent = lines.join("\n");
         }
@@ -560,6 +586,7 @@ Examples:
           description: string | null;
           debit: number;
           credit: number;
+          removed: boolean;
         }> = [];
 
         const accountSummary = new Map<number, { debit: number; credit: number; count: number }>();
@@ -587,9 +614,9 @@ Examples:
 
           // Process results
           for (const voucher of details) {
-            if (!voucher || !voucher.VoucherRows) continue;
+            if (!voucher) continue;
 
-            for (const row of voucher.VoucherRows) {
+            for (const row of voucher.VoucherRows || []) {
               if (accountMatches(row.Account)) {
                 matchingTransactions.push({
                   voucher_series: voucher.VoucherSeries,
@@ -599,11 +626,12 @@ Examples:
                   account: row.Account,
                   description: row.Description || null,
                   debit: row.Debit || 0,
-                  credit: row.Credit || 0
+                  credit: row.Credit || 0,
+                  removed: row.Removed === true
                 });
 
-                // Update summary
-                if (params.include_summary) {
+                // Update summary (struck rows are history, never part of a total)
+                if (params.include_summary && !row.Removed) {
                   const existing = accountSummary.get(row.Account) || { debit: 0, credit: 0, count: 0 };
                   existing.debit += row.Debit || 0;
                   existing.credit += row.Credit || 0;
@@ -709,7 +737,7 @@ Examples:
 
             for (const t of displayTransactions) {
               lines.push(
-                `| ${formatDisplayDate(t.transaction_date)} | ${t.voucher_series}${t.voucher_number} | ${t.account} | ${t.description || t.voucher_description} | ${formatMoney(t.debit)} | ${formatMoney(t.credit)} |`
+                `| ${formatDisplayDate(t.transaction_date)} | ${t.voucher_series}${t.voucher_number} | ${t.account} | ${t.removed ? "STRUCK: " : ""}${t.description || t.voucher_description} | ${formatMoney(t.debit)} | ${formatMoney(t.credit)} |`
               );
             }
 
@@ -866,7 +894,7 @@ Examples:
               if (!voucher) continue;
 
               const descriptionMatch = textMatches(voucher.Description);
-              const rowMatch = voucher.VoucherRows?.some(row => textMatches(row.Description));
+              const rowMatch = (voucher.VoucherRows || []).some(row => !row.Removed && textMatches(row.Description));
 
               if (descriptionMatch || rowMatch) {
                 matchingVouchers.push({
@@ -879,7 +907,8 @@ Examples:
                     account: row.Account,
                     description: row.Description || null,
                     debit: row.Debit || 0,
-                    credit: row.Credit || 0
+                    credit: row.Credit || 0,
+                    removed: row.Removed === true
                   }))
                 });
               }

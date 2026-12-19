@@ -144,12 +144,19 @@ Examples:
       title: "Get Fortnox Account",
       description: `Retrieve detailed information about a specific account.
 
+This is the way to get an account balance. Never compute a balance by summing
+voucher rows: struck rows and the opening balance would be missed.
+
 Args:
   - account_number (number): The account number to retrieve (1000-9999, required)
+  - financial_year (number): Fortnox financial year ID. Set it whenever more than
+    one year exists; without it Fortnox answers for the most recent year.
   - response_format ('markdown' | 'json'): Output format
 
 Returns:
-  Complete account details including description, VAT settings, and balances.`,
+  Account details with the financial year, its opening balance (IB) and
+  closing balance (UB, including every voucher booked so far in that year).
+  Debit balances are positive, credit balances negative.`,
       inputSchema: GetAccountSchema,
       annotations: {
         readOnlyHint: true,
@@ -160,8 +167,12 @@ Returns:
     },
     async (params: GetAccountInput) => {
       try {
+        const queryParams: Record<string, string | number | boolean | undefined> = {};
+        if (params.financial_year) {
+          queryParams.financialyear = params.financial_year;
+        }
         const response = await fortnoxRequest<AccountResponse>(
-          `/3/accounts/${params.account_number}`
+          `/3/accounts/${params.account_number}`, "GET", undefined, queryParams
         );
         const account = response.Account;
 
@@ -186,6 +197,7 @@ Returns:
             { label: "Account Number", value: account.Number },
             { label: "Description", value: account.Description },
             { label: "Active", value: account.Active },
+            { label: "Financial Year", value: account.Year },
             { label: "VAT Code", value: account.VATCode },
             { label: "Opening Balance", value: account.BalanceBroughtForward },
             { label: "Closing Balance", value: account.BalanceCarriedForward },

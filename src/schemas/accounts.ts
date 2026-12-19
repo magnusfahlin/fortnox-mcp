@@ -48,6 +48,11 @@ export const GetAccountSchema = z.object({
     .min(1000)
     .max(9999)
     .describe("The account number to retrieve (1000-9999)"),
+  financial_year: z.number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Fortnox financial year ID (1, 2, 3...). NOT calendar year. Use fortnox_list_financial_years to find it. Omit and Fortnox uses the most recent year, which in December may be next year."),
   response_format: z.nativeEnum(ResponseFormat)
     .default(ResponseFormat.MARKDOWN)
     .describe("Output format: 'markdown' or 'json'")
